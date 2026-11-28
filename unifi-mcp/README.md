@@ -71,7 +71,7 @@ Mutating tools require an explicit `confirm=true` argument. Omitting it (or pass
 | Tool | Description |
 |---|---|
 | `list_wlans` | All SSIDs: name, enabled state, security type, VLAN, bound `networkconf_id`, L2 isolation |
-| `update_wlan` | Update a WiFi network by `_id`: name, enabled, passphrase, security mode, VLAN; requires `confirm=true`; setting `security="open"` additionally requires `allow_open_security=true` (disables WiFi encryption on that SSID) |
+| `update_wlan` | Update a WiFi network by `_id`: name, enabled, passphrase, security mode, VLAN, `iot_channel_lock`; requires `confirm=true`; setting `security="open"` additionally requires `allow_open_security=true` (disables WiFi encryption on that SSID) |
 | `list_rogue_aps` | Nearby APs detected by your APs; `rogue_only=True` for UniFi-flagged rogues only |
 
 ### Firewall

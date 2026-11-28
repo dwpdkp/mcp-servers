@@ -1145,6 +1145,7 @@ async def update_wlan(
     networkconf_id: str | None = None,
     minrate_na_enabled: bool | None = None,
     minrate_ng_enabled: bool | None = None,
+    iot_channel_lock: bool | None = None,
     confirm: bool = False,
     allow_open_security: bool = False,
 ) -> dict[str, Any]:
@@ -1177,6 +1178,8 @@ async def update_wlan(
             behavior, which can otherwise look like Wi-Fi "flapping" for clients that
             roam through a weak-signal spot with no roaming assistant to steer them.
         minrate_ng_enabled: Same as minrate_na_enabled, but for the 2.4GHz band.
+        iot_channel_lock: Pin 2.4GHz channels for IoT devices. While any SSID has it on,
+            the controller refuses 2.4GHz channel changes (RadioChannelLockedByIot).
         confirm: Must be true to apply the change. Ask the user for permission first.
         allow_open_security: Must ALSO be true when security="open" — this removes all
             WiFi encryption, letting anyone in range join and see other clients' traffic.
@@ -1210,6 +1213,8 @@ async def update_wlan(
             wlan["minrate_na_enabled"] = minrate_na_enabled
         if minrate_ng_enabled is not None:
             wlan["minrate_ng_enabled"] = minrate_ng_enabled
+        if iot_channel_lock is not None:
+            wlan["iot_channel_lock"] = iot_channel_lock
 
         r2 = await c.put(_api(f"/rest/wlanconf/{wlan_id}"), headers=_headers(), json=wlan)
         r2.raise_for_status()
