@@ -49,6 +49,9 @@ Mutating tools require an explicit `confirm=true` argument. Omitting it (or pass
 | `list_clients` | Active (or all) network clients: MAC, IP, hostname, SSID, uptime |
 | `list_devices` | All adopted UniFi devices (APs, switches, gateway) via integrations API |
 | `get_device_stats` | Per-device CPU, memory, uptime, satisfaction score, and per-port TX/RX byte counts |
+| `get_ap_radio_stats` | Per-AP, per-radio RF view: channel, width, TX power (configured vs live), channel utilization (`cu_total`, `cu_self_rx`/`cu_self_tx`), client count, TX retry % |
+| `update_ap_radio` | **Write, `confirm=true`.** Set one AP radio's channel (`ng`/`na`, number or `auto`) and optionally width; that radio's clients drop ~30s while the AP re-provisions |
+| `list_wireless_clients` | Active Wi-Fi clients with AP name, band/channel, signal/noise, PHY rates, retries and live throughput; `sort_by` = `rx_bytes-r` (default), `tx_bytes-r`, `signal`, `satisfaction` |
 | `get_client_history` | All clients ever seen: last IP, last network, device type, blocked status |
 | `get_system_info` | Gateway firmware version, build, hostname, uptime, timezone |
 | `block_client` | Block a client from the network by MAC address (disconnects immediately); requires `confirm=true` |
@@ -135,6 +138,7 @@ Tools not listed above (`list_*`, `get_*`, `add_dhcp_reservation`, `remove_dhcp_
 - `update_firewall_group` replaces the entire member list; fetch current members with `list_firewall_groups` first and include all IPs you want to keep.
 - Event/alarm log endpoints return 404 on current UCG firmware; not supported via this API path.
 - Bandwidth report endpoints (`/stat/report/hourly.site`) respond 200 but return only stub data; not implemented.
+- `update_ap_radio` on `ng` fails with `api.err.RadioChannelLockedByIot` while any SSID has `iot_channel_lock` enabled; 2.4 GHz channels stay pinned until that is turned off. A saved channel can also sit unapplied (configured vs live channel differ in `get_ap_radio_stats`) until the AP re-provisions.
 - `restart_device` takes effect immediately and causes a device outage of approximately 30-90 seconds. Restarting an AP disconnects all wireless clients on that AP.
 - There is no dedicated firewall-zone-listing endpoint (`/v2/api/site/{site}/firewall/zones` and similar paths all 404 on UCG Ultra 5.1.19). Zone names are rendered client-side in the UI from a static list and aren't fetchable via API. To check whether two networks share a zone (and therefore share the same intra-zone allow/deny default), compare `firewall_zone_id` from `list_networks`; matching IDs mean matching zones, even without a human-readable name.
 

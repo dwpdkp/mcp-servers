@@ -968,6 +968,83 @@ async def get_device_stats() -> list[dict[str, Any]]:
     return results
 
 
+_RADIO_CFG_FIELDS = ["name", "radio", "channel", "ht", "tx_power_mode", "min_rssi_enabled", "min_rssi"]
+_RADIO_STAT_FIELDS = [
+    "name", "radio", "channel", "extchannel", "tx_power", "state", "num_sta", "satisfaction",
+    "cu_total", "cu_self_rx", "cu_self_tx", "tx_packets", "tx_retries", "tx_retries_pct",
+]
+
+
+@mcp.tool()
+async def get_ap_radio_stats() -> list[dict[str, Any]]:
+    """Per-AP, per-radio RF stats: configured channel/width/power plus live channel
+    utilization (cu_total = % airtime busy, cu_self_rx/tx = share used by this AP),
+    client count, satisfaction and TX retries. Use it for Wi-Fi slowness, buffering
+    or channel-planning questions. Read-only."""
+    async with httpx.AsyncClient(verify=VERIFY_SSL, timeout=15) as c:
+        r = await c.get(_api("/stat/device"), headers=_headers())
+        r.raise_for_status()
+    results = []
+    for d in r.json().get("data", []):
+        if d.get("type") != "uap":
+            continue
+        cfg = {rt.get("name"): rt for rt in d.get("radio_table", [])}
+        radios = []
+        for st in d.get("radio_table_stats", []):
+            entry = {k: st.get(k) for k in _RADIO_STAT_FIELDS if k in st}
+            tx, retries = st.get("tx_packets") or 0, st.get("tx_retries") or 0
+            if tx and "tx_retries_pct" not in entry:
+                entry["tx_retries_pct"] = round(100 * retries / tx, 1)
+            c_ = cfg.get(st.get("name"), {})
+            entry["configured"] = {k: c_.get(k) for k in _RADIO_CFG_FIELDS if k in c_}
+            radios.append(entry)
+        results.append({
+            "name": d.get("name"),
+            "mac": d.get("mac"),
+            "model": d.get("model"),
+            "satisfaction": d.get("satisfaction"),
+            "num_sta": d.get("num_sta"),
+            "radios": radios,
+        })
+    return results
+
+
+_WIFI_CLIENT_FIELDS = [
+    "mac", "name", "hostname", "ip", "essid", "ap_mac", "radio", "radio_proto", "channel",
+    "signal", "rssi", "noise", "tx_rate", "rx_rate", "satisfaction", "tx_retries",
+    "wifi_tx_attempts", "tx_bytes-r", "rx_bytes-r", "uptime",
+]
+
+
+@mcp.tool()
+async def list_wireless_clients(sort_by: str = "rx_bytes-r") -> list[dict[str, Any]]:
+    """Active Wi-Fi clients with RF detail: AP (ap_name), band/channel, signal/noise,
+    PHY rates, satisfaction, retries and current throughput (tx_bytes-r/rx_bytes-r,
+    bytes/sec from the AP's view: tx = to client). Sorted descending by sort_by
+    (rx_bytes-r, tx_bytes-r, signal, satisfaction). Read-only."""
+    allowed = {"rx_bytes-r", "tx_bytes-r", "signal", "satisfaction"}
+    if sort_by not in allowed:
+        raise ValueError(f"sort_by must be one of {sorted(allowed)}")
+    async with httpx.AsyncClient(verify=VERIFY_SSL, timeout=15) as c:
+        sta, dev = await asyncio.gather(
+            c.get(_api("/stat/sta"), headers=_headers()),
+            c.get(_api("/stat/device"), headers=_headers()),
+        )
+        sta.raise_for_status()
+        dev.raise_for_status()
+    ap_names = {d.get("mac"): d.get("name") for d in dev.json().get("data", [])}
+    out = []
+    for s in sta.json().get("data", []):
+        if s.get("is_wired"):
+            continue
+        e = {k: s.get(k) for k in _WIFI_CLIENT_FIELDS if k in s}
+        e["ap_name"] = ap_names.get(s.get("ap_mac"))
+        out.append(e)
+    # signal is negative dBm; descending still puts the strongest first.
+    out.sort(key=lambda e: e.get(sort_by) if e.get(sort_by) is not None else float("-inf"), reverse=True)
+    return out
+
+
 # ── Write Operations ──────────────────────────────────────────────────────────
 
 @mcp.tool()
@@ -1178,6 +1255,73 @@ async def update_firewall_group(
         "name": updated.get("name"),
         "group_type": updated.get("group_type"),
         "group_members": updated.get("group_members", []),
+    }
+
+
+_CHANNELS = {
+    "ng": {"auto", *[str(c) for c in range(1, 12)]},
+    "na": {"auto", *[str(c) for c in (36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112,
+                                      116, 120, 124, 128, 132, 136, 140, 144, 149, 153,
+                                      157, 161, 165)]},
+}
+_WIDTHS = {"ng": {20, 40}, "na": {20, 40, 80, 160}}
+_MAC_RE = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
+
+
+@mcp.tool()
+async def update_ap_radio(
+    ap_mac: str,
+    radio: str,
+    channel: str,
+    ht: int | None = None,
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Set an AP radio's channel (and optionally width). Changes live RF config: the AP
+    re-provisions and that radio's clients drop for ~30s.
+
+    Args:
+        ap_mac: AP MAC address (from get_ap_radio_stats).
+        radio: "ng" (2.4 GHz) or "na" (5 GHz).
+        channel: channel number as a string, or "auto".
+        ht: channel width in MHz (2.4: 20/40, 5: 20/40/80/160); omit to keep current.
+        confirm: Must be true to apply. Ask the user for permission first.
+    """
+    mac = ap_mac.lower()
+    if not _MAC_RE.fullmatch(mac):
+        raise ValueError("ap_mac must be a MAC like aa:bb:cc:dd:ee:ff")
+    if radio not in _CHANNELS:
+        raise ValueError("radio must be 'ng' or 'na'")
+    channel = str(channel).lower()
+    if channel not in _CHANNELS[radio]:
+        raise ValueError(f"channel {channel} is not valid for {radio}")
+    if ht is not None and ht not in _WIDTHS[radio]:
+        raise ValueError(f"ht must be one of {sorted(_WIDTHS[radio])} for {radio}")
+    _require_confirm(confirm, f"update_ap_radio({mac}, {radio}, ch={channel}, ht={ht})")
+    async with httpx.AsyncClient(verify=VERIFY_SSL, timeout=15) as c:
+        r = await c.get(_api(f"/stat/device/{mac}"), headers=_headers())
+        r.raise_for_status()
+        devs = [d for d in r.json().get("data", []) if d.get("mac") == mac and d.get("type") == "uap"]
+        if not devs:
+            raise ValueError(f"No AP with MAC {mac}")
+        dev = devs[0]
+        radio_table = [dict(rt) for rt in dev.get("radio_table", [])]
+        target = next((rt for rt in radio_table if rt.get("radio") == radio), None)
+        if target is None:
+            raise ValueError(f"AP {mac} has no {radio} radio")
+        before = {"channel": target.get("channel"), "ht": target.get("ht")}
+        target["channel"] = channel
+        if ht is not None:
+            target["ht"] = ht
+        dev_id = _safe_id(dev["_id"], "device id")
+        r = await c.put(_api(f"/rest/device/{dev_id}"), headers=_headers(), json={"radio_table": radio_table})
+        if r.is_error:
+            raise RuntimeError(f"controller rejected radio change ({r.status_code}): {r.text[:500]}")
+    return {
+        "ap": dev.get("name"),
+        "mac": mac,
+        "radio": radio,
+        "before": before,
+        "after": {"channel": target.get("channel"), "ht": target.get("ht")},
     }
 
 
