@@ -31,6 +31,38 @@ class TaskTools(BaseTool):
         "stopped": "stopped",  # May need to verify this mapping
     }
 
+    def _add_task_users(self, project_id: int, tasks: list) -> list:
+        """Add user_id and username (who started the task) to listed tasks.
+
+        Local patch: Semaphore's task-list endpoints omit user_id; only the
+        single-task endpoint returns it. Scheduled runs (schedule_id set) have
+        no user and are labelled "schedule:<id>" without an extra request.
+        """
+        try:
+            users = {
+                u.get("id"): u.get("username")
+                for u in self.semaphore.list_project_users(project_id)
+            }
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Could not list project users: {e}")
+            users = {}
+        for t in tasks:
+            if not isinstance(t, dict):
+                continue
+            if t.get("schedule_id"):
+                t.setdefault("user_id", None)
+                t["username"] = f"schedule:{t['schedule_id']}"
+                continue
+            if "user_id" not in t:
+                try:
+                    t["user_id"] = self.semaphore.get_task(project_id, t["id"]).get("user_id")
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"Could not fetch task {t.get('id')}: {e}")
+                    t["user_id"] = None
+            uid = t.get("user_id")
+            t["username"] = users.get(uid, f"user_id:{uid}") if uid else None
+        return tasks
+
     def _build_task_url(self, project_id: int, task_id: int) -> str:
         """Build a web URL for viewing a task in SemaphoreUI.
 
@@ -124,6 +156,7 @@ class TaskTools(BaseTool):
 
             # Return only the limited number of tasks
             limited_tasks = sorted_tasks[:limit]
+            self._add_task_users(project_id, limited_tasks)
 
             return {
                 "tasks": limited_tasks,
@@ -181,7 +214,10 @@ class TaskTools(BaseTool):
             Task details
         """
         try:
-            return self.semaphore.get_task(project_id, task_id)
+            task = self.semaphore.get_task(project_id, task_id)
+            if isinstance(task, dict):
+                self._add_task_users(project_id, [task])
+            return task
         except Exception as e:
             # If individual task fetch fails, try to find it in the task list
             if "404" in str(e):
@@ -511,6 +547,7 @@ class TaskTools(BaseTool):
 
             # Apply limit
             limited_tasks = sorted_tasks[:limit]
+            self._add_task_users(project_id, limited_tasks)
 
             # Generate statistics
             stats: dict[str, Union[int, dict[str, int]]] = {
