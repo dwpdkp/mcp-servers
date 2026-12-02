@@ -367,7 +367,7 @@ def reload_director(confirm: bool = False) -> str:
 @mcp.tool()
 def update_volumes_from_pool(pool_name: str, confirm: bool = False) -> str:
     """Reapply a pool's settings to all its existing volumes (bconsole
-    `update all volumes from pool=<pool>`).
+    `update volume allfrompool=<pool>`).
 
     Needed after changing a pool resource (e.g. MaximumVolumeBytes): existing
     and recycled volumes keep their old values until this is run. Changes
@@ -381,7 +381,7 @@ def update_volumes_from_pool(pool_name: str, confirm: bool = False) -> str:
     _reject_injection(pool_name, "pool_name")
     if " " in pool_name or "=" in pool_name:
         raise ValueError("Invalid pool_name")
-    stdout, stderr = _run([f"update all volumes from pool={pool_name}"], timeout=120)
+    stdout, stderr = _run([f"update volume allfrompool={pool_name}"], timeout=120)
     if not stdout:
         return f"Error: {stderr[:200]}"
     lines = [
