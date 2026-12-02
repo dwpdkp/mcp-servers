@@ -365,6 +365,60 @@ def reload_director(confirm: bool = False) -> str:
 
 
 @mcp.tool()
+def update_volumes_from_pool(pool_name: str, confirm: bool = False) -> str:
+    """Reapply a pool's settings to all its existing volumes (bconsole
+    `update all volumes from pool=<pool>`).
+
+    Needed after changing a pool resource (e.g. MaximumVolumeBytes): existing
+    and recycled volumes keep their old values until this is run. Changes
+    catalog volume parameters only; no data is touched.
+
+    Args:
+        pool_name: Pool name (e.g. "Wasabi-NC2-Pool")
+        confirm: Must be true to run. Ask the user for permission first.
+    """
+    _require_confirm(confirm, f"update_volumes_from_pool({pool_name!r})")
+    _reject_injection(pool_name, "pool_name")
+    if " " in pool_name or "=" in pool_name:
+        raise ValueError("Invalid pool_name")
+    stdout, stderr = _run([f"update all volumes from pool={pool_name}"], timeout=120)
+    if not stdout:
+        return f"Error: {stderr[:200]}"
+    lines = [
+        ln.strip() for ln in stdout.splitlines()
+        if ln.strip() and not ln.startswith(("Connecting", "1000 OK", "Enter a period", "update ", "You have messages", "quit"))
+    ]
+    return "\n".join(lines) if lines else "Update sent (no output)"
+
+
+@mcp.tool()
+def delete_job(jobid: int, confirm: bool = False) -> str:
+    """Delete one job and its File/JobMedia records from the Bacula catalog
+    (bconsole `delete jobid=<N> yes`).
+
+    The job can no longer be restored. Volumes are not deleted or purged.
+    Use for a job whose data is known to be incomplete (e.g. a truncated
+    Wasabi volume) so nobody restores from it.
+
+    Args:
+        jobid: Bacula JobId
+        confirm: Must be true to delete. Ask the user for permission first.
+    """
+    _require_confirm(confirm, f"delete_job({jobid!r})")
+    jobid = int(jobid)
+    if jobid <= 0:
+        raise ValueError("Invalid jobid")
+    stdout, stderr = _run([f"delete jobid={jobid} yes"], timeout=120)
+    if not stdout:
+        return f"Error: {stderr[:200]}"
+    lines = [
+        ln.strip() for ln in stdout.splitlines()
+        if ln.strip() and not ln.startswith(("Connecting", "1000 OK", "Enter a period", "delete ", "You have messages", "quit"))
+    ]
+    return "\n".join(lines) if lines else f"JobId {jobid} deleted"
+
+
+@mcp.tool()
 def purge_volume(volume_name: str, confirm: bool = False) -> str:
     """Purge all job records for a volume from the Bacula catalog.
 
