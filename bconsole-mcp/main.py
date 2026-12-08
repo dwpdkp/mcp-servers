@@ -465,8 +465,10 @@ def delete_volumes(volume_names: list[str], confirm: bool = False) -> str:
                           timeout=60 + 10 * len(volume_names))
     if not stdout:
         return f"Error: {stderr[:200]}"
+    if "Unable to connect" in stdout or "Connection refused" in stdout:
+        return "Error: Director not reachable, nothing deleted. " + stdout.strip()[:300]
     keep = [ln.strip() for ln in stdout.splitlines()
-            if any(k in ln.lower() for k in ("deleted", "error", "not found", "no volume"))]
+            if any(k in ln.lower() for k in ("deleted", "error", "err=", "not found", "no volume"))]
     return f"Requested {len(volume_names)} volume deletions.\n" + "\n".join(keep[:600])
 
 
