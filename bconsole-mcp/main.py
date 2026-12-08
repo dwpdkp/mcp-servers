@@ -441,6 +441,36 @@ def purge_volume(volume_name: str, confirm: bool = False) -> str:
 
 
 @mcp.tool()
+def delete_volumes(volume_names: list[str], confirm: bool = False) -> str:
+    """Delete volume records from the Bacula catalog (bconsole `delete volume=<name> yes`).
+
+    Removes each Media record and every Job/File/JobMedia record that exists only on
+    it, so those jobs can no longer be restored. The physical volume file is NOT
+    touched. Use when the volume files are already gone (e.g. the storage was wiped)
+    so Bacula stops trying to reuse or restore from them. Irreversible.
+
+    Args:
+        volume_names: Exact volume names, up to 500 per call (e.g. ["Full-0018", "Inc-0302"])
+        confirm: Must be true to delete. Ask the user for permission first, showing
+            them the volume list.
+    """
+    _require_confirm(confirm, f"delete_volumes({len(volume_names)} volumes)")
+    if not volume_names or len(volume_names) > 500:
+        raise ValueError("volume_names must contain 1 to 500 names")
+    for v in volume_names:
+        _reject_injection(v, "volume_name")
+        if " " in v or "=" in v:
+            raise ValueError(f"Invalid volume_name: {v!r}")
+    stdout, stderr = _run([f"delete volume={v} yes" for v in volume_names],
+                          timeout=60 + 10 * len(volume_names))
+    if not stdout:
+        return f"Error: {stderr[:200]}"
+    keep = [ln.strip() for ln in stdout.splitlines()
+            if any(k in ln.lower() for k in ("deleted", "error", "not found", "no volume"))]
+    return f"Requested {len(volume_names)} volume deletions.\n" + "\n".join(keep[:600])
+
+
+@mcp.tool()
 def prune_client(client_name: str) -> dict:
     """Prune expired job and file records for a specific client.
 

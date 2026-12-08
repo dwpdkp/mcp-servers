@@ -61,6 +61,7 @@ Mutating tools require an explicit `confirm=true` argument. Omitting it (or pass
 | Tool | Description |
 |---|---|
 | `purge_volume` | Purge all job records for a volume from the catalog, marking it recyclable (does not touch the physical file); requires `confirm=true` |
+| `delete_volumes` | Delete volume records (and jobs only on them) from the catalog, up to 500 per call, for volumes whose files are already gone; physical files untouched; requires `confirm=true` |
 | `prune_client` | Prune expired job/file records for one client: safe, only removes already-expired retention data, no confirm gate |
 | `prune_all` | Prune expired records for all clients and volumes (full catalog sweep); requires `confirm=true` |
 | `optimize_catalog` | Run `mysqlcheck --optimize` on the Bacula catalog tables (File, Path, Job, etc.) to reclaim space and rebuild indexes |
@@ -76,7 +77,7 @@ Mutating tools require an explicit `confirm=true` argument. Omitting it (or pass
 
 ### Confirmation gates
 
-`run_job`, `cancel_job`, `reload_director`, `purge_volume`, and `prune_all` require an explicit `confirm: bool = True` argument. Calling one without `confirm=true` raises a `ValueError` describing the action and asking the caller to get explicit user approval first. No command is sent to bconsole in that case.
+`run_job`, `cancel_job`, `reload_director`, `purge_volume`, `delete_volumes`, and `prune_all` require an explicit `confirm: bool = True` argument. Calling one without `confirm=true` raises a `ValueError` describing the action and asking the caller to get explicit user approval first. No command is sent to bconsole in that case.
 
 `prune_client` is deliberately **not** confirm-gated: it only removes catalog records that have already exceeded their retention period, never active job data or physical files.
 
@@ -105,3 +106,4 @@ MIT
 |------|--------|---------|
 | 2026-07-14 | Doug Pearson | Initial creation: documents confirm-gate security hardening (run_job, cancel_job, purge_volume, prune_all), the console() read-only verb allowlist, and the bconsole stdin command-injection fix |
 | 2026-11-17 | Doug Pearson | Added confirm-gated `reload_director` tool |
+| 2026-12-08 | Doug Pearson | Added delete_volumes (confirm-gated) for the BACKUPBOX DataVol1 rebuild |
