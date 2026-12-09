@@ -312,25 +312,34 @@ def run_job(
     job_name: str,
     level: Optional[str] = None,
     client: Optional[str] = None,
+    when: Optional[str] = None,
     confirm: bool = False,
 ) -> str:
-    """Start a Bacula backup job immediately.
+    """Start a Bacula backup job, immediately or at a set time.
 
     Args:
         job_name: Exact job name as defined in Bacula config (e.g. "SRS-Plastic-01 Plastic Data Backup")
         level: Override backup level: Full, Incremental, or Differential
         client: Override client name
+        when: Optional start time in the Director's local time, "YYYY-MM-DD HH:MM[:SS]".
+            The job is queued now and waits until then (shows as "waiting for start time").
         confirm: Must be true to run the job. Ask the user for permission first.
     """
     _require_confirm(confirm, f"run_job({job_name!r})")
     _reject_injection(job_name, "job_name")
     if client is not None:
         _reject_injection(client, "client")
+    if level and level not in ("Full", "Incremental", "Differential"):
+        raise ValueError("Invalid level: must be Full, Incremental or Differential")
+    if when and not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?", when):
+        raise ValueError('Invalid when: use "YYYY-MM-DD HH:MM[:SS]"')
     cmd = f'run job="{job_name}"'
     if level:
         cmd += f" level={level}"
     if client:
         cmd += f" client={client}"
+    if when:
+        cmd += f' when="{when}"'
     cmd += " yes"
     stdout, stderr = _run([cmd])
     if not stdout:
