@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "MCP server for real-time Bacula Director access via bconsole over SSH"
 requires-python = ">=3.10"
 dependencies = [
-    "mcp",
+    "mcp>=1.30,<2",
 ]
 
 [build-system]
