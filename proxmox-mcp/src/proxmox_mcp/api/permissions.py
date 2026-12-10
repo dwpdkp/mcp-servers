@@ -38,6 +38,8 @@ PERMISSION_MAP = {
     ("DELETE", "/nodes/.*/storage/.*/content/.*$"): "Datastore.Allocate (or Datastore.AllocateSpace on own backups)",
     ("POST", "/nodes/.*/vzdump$"): "VM.Backup, Datastore.AllocateSpace",
     ("POST", "/nodes/.*/qemu/.*/clone$"): "VM.Clone, VM.Allocate, Datastore.AllocateSpace",
+    ("POST", "/nodes/.*/qemu/.*/agent/exec$"): "VM.Monitor (PVE 8) or VM.GuestAgent.Unrestricted (PVE 9)",
+    ("GET", "/nodes/.*/qemu/.*/agent/exec-status$"): "VM.Monitor (PVE 8) or VM.GuestAgent.Unrestricted (PVE 9)",
     # Must precede the instance DELETE patterns below, which also match this path
     ("DELETE", "/nodes/.*/lxc/.*/snapshot/[^/]+$"): "VM.Snapshot",
     ("DELETE", "/nodes/.*/qemu/.*/snapshot/[^/]+$"): "VM.Snapshot",

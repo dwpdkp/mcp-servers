@@ -210,6 +210,23 @@ Returns a `PID` of the execution task.
 
 ---
 
+## Tool: `execute_vm_command`
+**MCP Tool Name:** `execute_vm_command`  
+**Proxmox Endpoints:** `POST /api2/json/nodes/{node}/qemu/{vmid}/agent/exec`, then `GET /api2/json/nodes/{node}/qemu/{vmid}/agent/exec-status?pid=N` until `exited=1`
+**Privilege:** `VM.Monitor` (PVE 8) / `VM.GuestAgent.Unrestricted` (PVE 9). Restricted tier (`confirmed=true`).
+
+### Parameters
+| Parameter | Type | Description |
+| :--- | :--- | :--- |
+| `command` | `string` | Command line, split shell-style into the `command` argv array (no shell) |
+| `timeout_seconds` | `int` | Wait for completion, 1-120 (default 60) |
+
+### Expected Response Schema
+exec: `data.pid` (int). exec-status: `data.exited`, `data.exitcode`, `data.out-data`, `data.err-data`, `data.out-truncated`, `data.err-truncated`, `data.signal` (all optional until exited).
+- **Contract Violation:** If `data.pid` is missing, report `API_CONTRACT_DIVERGENCE`.
+
+---
+
 ## Tool: `get_instance_config`
 **MCP Tool Name:** `get_instance_config`  
 **Proxmox Endpoint:** `GET /api2/json/nodes/{node}/{type}/{vmid}/config`

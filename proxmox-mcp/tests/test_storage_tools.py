@@ -168,3 +168,50 @@ class TestSafetyTier:
         with pytest.raises(ToolError):
             check_safety(tool, {}, False, policy, False)
         check_safety(tool, {}, True, policy, False)
+
+
+class TestExecuteVmCommand:
+    async def test_runs_and_polls_until_exited(self):
+        from proxmox_mcp.tools.exec import execute_vm_command
+        from proxmox_mcp.models import ProxmoxAgentExecResponse, ProxmoxAgentExecStatusResponse
+        calls = []
+
+        async def fake(endpoint, model, method="GET", params=None):
+            calls.append((endpoint, model, method, params))
+            if endpoint.endswith("/agent/exec"):
+                return {"data": {"pid": 42}}
+            if len(calls) < 3:
+                return {"data": {"exited": 0}}
+            return {"data": {"exited": 1, "exitcode": 0, "out_data": "Hostid of this machine: 00155d7b930b\n"}}
+
+        with patch("proxmox_mcp.api.client.ProxmoxClient.fetch_and_validate", AsyncMock(side_effect=fake)), \
+             patch("proxmox_mcp.tools.exec.VM_EXEC_POLL_SECONDS", 0):
+            out = await execute_vm_command(node="pve1", vmid=121, command="/root/rlmutil rlmhostid")
+        assert calls[0] == ("/nodes/pve1/qemu/121/agent/exec", ProxmoxAgentExecResponse, "POST",
+                            {"command": ["/root/rlmutil", "rlmhostid"]})
+        assert calls[1][0] == "/nodes/pve1/qemu/121/agent/exec-status"
+        assert calls[1][1] is ProxmoxAgentExecStatusResponse and calls[1][3] == {"pid": 42}
+        assert out["exit_code"] == 0 and "00155d7b930b" in out["stdout"]
+
+    async def test_times_out(self):
+        from proxmox_mcp.tools.exec import execute_vm_command
+
+        async def fake(endpoint, model, method="GET", params=None):
+            return {"data": {"pid": 7}} if endpoint.endswith("/agent/exec") else {"data": {"exited": 0}}
+
+        with patch("proxmox_mcp.api.client.ProxmoxClient.fetch_and_validate", AsyncMock(side_effect=fake)), \
+             patch("proxmox_mcp.tools.exec.VM_EXEC_POLL_SECONDS", 0.01):
+            with pytest.raises(ToolError, match="still running"):
+                await execute_vm_command(node="pve1", vmid=121, command="sleep 999", timeout_seconds=1)
+
+    def test_model_accepts_hyphenated_keys(self):
+        from proxmox_mcp.models import ProxmoxAgentExecStatusResponse
+        m = ProxmoxAgentExecStatusResponse(**{"data": {"exited": 1, "exitcode": 0, "out-data": "x"}})
+        assert m.model_dump()["data"]["out_data"] == "x"
+
+    def test_is_restricted(self):
+        import json
+        from proxmox_mcp.config import PROJECT_ROOT
+        policy = json.load(open(f"{PROJECT_ROOT}/config/safety_policy.json"))
+        with pytest.raises(ToolError):
+            check_safety("execute_vm_command", {"command": "cat /etc/os-release"}, False, policy, False)

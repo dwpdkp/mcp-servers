@@ -85,6 +85,30 @@ class ProxmoxStorageConfigResponse(BaseModel):
     data: Optional[Any] = Field(None, description="Storage config fragment or null")
 
 
+class ProxmoxAgentExecStart(BaseModel):
+    pid: int = Field(..., description="Guest process ID of the started command")
+
+
+class ProxmoxAgentExecResponse(BaseModel):
+    """POST /nodes/{node}/qemu/{vmid}/agent/exec"""
+    data: ProxmoxAgentExecStart
+
+
+class ProxmoxAgentExecStatus(BaseModel):
+    exited: Optional[int] = Field(None, description="1 once the process has finished")
+    exitcode: Optional[int] = Field(None, description="Exit code, once exited")
+    signal: Optional[int] = Field(None, description="Signal that ended the process, if any")
+    out_data: Optional[str] = Field(None, alias="out-data", description="stdout")
+    err_data: Optional[str] = Field(None, alias="err-data", description="stderr")
+    out_truncated: Optional[int] = Field(None, alias="out-truncated")
+    err_truncated: Optional[int] = Field(None, alias="err-truncated")
+
+
+class ProxmoxAgentExecStatusResponse(BaseModel):
+    """GET /nodes/{node}/qemu/{vmid}/agent/exec-status?pid=N"""
+    data: ProxmoxAgentExecStatus
+
+
 class ProxmoxUpdateConfigResponse(BaseModel):
     """PUT .../config returns null on a synchronous change, or a UPID when the
     change (e.g. a disk resize) requires an async task."""

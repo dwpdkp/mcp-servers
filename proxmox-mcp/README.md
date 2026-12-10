@@ -26,6 +26,7 @@ An MCP (Model Context Protocol) server for managing Proxmox VE infrastructure th
 - **`reboot_node`**: Reboot a host node (requires `confirmed=true` and `confirm_node`; refuses if the cluster isn't quorate or a peer is offline; token needs `Sys.PowerMgmt`)
 - **`create_lxc`** / **`create_vm`**: Provision new infrastructure
 - **`execute_lxc_command`**: Run shell commands inside containers
+- **`execute_vm_command`**: Run a command inside a VM through the QEMU guest agent (works with the VM's network down)
 - **`set_vm_cloudinit`**: Configure cloud-init (user, SSH keys, network)
 
 ### Protection
@@ -127,7 +128,7 @@ All tools are classified into safety tiers:
 | Tier | Behavior | Examples |
 |---|---|---|
 | **Safe** | Executes without confirmation | `list_nodes`, `list_vms`, `get_instance_config` |
-| **Restricted** | Requires explicit user confirmation (`confirmed=true`) | `power_control`, `create_lxc`, `create_vm`, `execute_lxc_command` |
+| **Restricted** | Requires explicit user confirmation (`confirmed=true`) | `power_control`, `create_lxc`, `create_vm`, `execute_lxc_command`, `execute_vm_command` |
 | **Critical** | Blocked unless `PROXMOX_ALLOW_DANGER=true` + confirmation | `delete_instance` |
 
 ### Contract Validation
