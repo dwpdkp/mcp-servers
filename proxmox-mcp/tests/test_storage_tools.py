@@ -121,6 +121,21 @@ class TestDeleteStorageContent:
         mock_client.assert_not_called()
 
 
+class TestDeleteProtectedBackup:
+    async def test_unprotect_then_delete(self, mock_client):
+        vol = "pbs:backup/vm/200/2026-10-27T19:59:14Z"
+        await delete_storage_content(node="pve1", storage="pbs", volume=vol, unprotect=True)
+        ep = "/nodes/pve1/storage/pbs/content/pbs%3Abackup%2Fvm%2F200%2F2026-10-27T19%3A59%3A14Z"
+        assert mock_client.call_args_list[0].args == (ep, ProxmoxOptionalTaskResponse)
+        assert mock_client.call_args_list[0].kwargs == {"method": "PUT", "params": {"protected": 0}}
+        assert mock_client.call_args_list[1].kwargs == {"method": "DELETE"}
+
+    async def test_unprotect_refused_for_iso(self, mock_client):
+        with pytest.raises(ValueError, match="backup volumes only"):
+            await delete_storage_content(node="pve1", storage="iso", volume="iso:iso/a.iso", unprotect=True)
+        mock_client.assert_not_called()
+
+
 class TestBackupNow:
     async def test_defaults(self, mock_client):
         await backup_now(node="pve1", vmid=114, storage="pbs01")

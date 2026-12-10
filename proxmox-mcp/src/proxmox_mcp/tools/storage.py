@@ -170,6 +170,7 @@ async def delete_storage_content(
     node: str,
     storage: str,
     volume: str,
+    unprotect: bool = False,
     confirmed: bool = False,
 ) -> dict:
     """Delete one ISO, container template, backup, snippet or import file from a
@@ -179,6 +180,8 @@ async def delete_storage_content(
         node: Node name
         storage: Storage ID
         volume: Volume ID as listed by list_storage_content, e.g. truenas-iso:iso/old.iso
+        unprotect: Backups only. Clear the backup's protected flag first; Proxmox
+            refuses to delete a protected backup otherwise.
     """
     vol_storage, sep, rest = volume.partition(":")
     if not sep or vol_storage != storage:
@@ -191,10 +194,14 @@ async def delete_storage_content(
         )
     if ".." in rest:
         raise ValueError("Invalid volume path")
-    return await get_client().fetch_and_validate(
-        f"/nodes/{node}/storage/{storage}/content/{quote(volume, safe='')}",
-        ProxmoxOptionalTaskResponse, method="DELETE",
-    )
+    endpoint = f"/nodes/{node}/storage/{storage}/content/{quote(volume, safe='')}"
+    if unprotect:
+        if ctype != "backup":
+            raise ValueError("unprotect applies to backup volumes only")
+        await get_client().fetch_and_validate(
+            endpoint, ProxmoxOptionalTaskResponse, method="PUT", params={"protected": 0},
+        )
+    return await get_client().fetch_and_validate(endpoint, ProxmoxOptionalTaskResponse, method="DELETE")
 
 
 @mcp.tool()

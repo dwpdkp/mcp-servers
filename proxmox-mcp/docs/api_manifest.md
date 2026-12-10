@@ -416,7 +416,7 @@ All are restricted tier (need `confirmed=true`). Tests: `tests/test_storage_tool
 | `download_to_storage` | `POST /nodes/{node}/storage/{storage}/download-url` | `ProxmoxTaskResponse` (UPID) | https only; filename without paths; SHA256 required, sent as `checksum` + `checksum-algorithm=sha256`; `verify-certificates=1` |
 | `add_storage` | `POST /storage` | `ProxmoxStorageConfigResponse` (`data` config fragment or null) | types nfs, dir, pbs only; required and allowed fields checked per type; content list validated; `password` redacted in logs |
 | `update_storage` | `PUT /storage/{storage}` | `ProxmoxStorageConfigResponse` | content, disable (sent as 1/0), nodes; refuses an empty change |
-| `delete_storage_content` | `DELETE /nodes/{node}/storage/{storage}/content/{volume}` (volume URL-encoded) | `ProxmoxOptionalTaskResponse` (UPID or null) | volume must be on the named storage; only iso, vztmpl, backup, snippets, import; VM/CT disks refused (use `delete_instance`); no `..` |
+| `delete_storage_content` | `DELETE /nodes/{node}/storage/{storage}/content/{volume}` (volume URL-encoded) | `ProxmoxOptionalTaskResponse` (UPID or null); with `unprotect=true` a `PUT .../content/{volume}` `protected=0` runs first (backups only) | volume must be on the named storage; only iso, vztmpl, backup, snippets, import; VM/CT disks refused (use `delete_instance`); no `..` |
 | `backup_now` | `POST /nodes/{node}/vzdump` | `ProxmoxTaskResponse` | mode snapshot/suspend/stop; compress optional (leave unset for PBS); notes sent as `notes-template` |
 | `clone_vm` | `POST /nodes/{node}/qemu/{vmid}/clone` | `ProxmoxTaskResponse` | newid sanitized and must differ; `full` sent as 1/0; `target_storage` only for full clones |
 

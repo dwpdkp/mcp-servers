@@ -33,7 +33,7 @@ An MCP (Model Context Protocol) server for managing Proxmox VE infrastructure th
 - **`create_snapshot`** / **`rollback_snapshot`** / **`delete_snapshot`** / **`list_snapshots`**: Snapshot management
 - **`download_to_storage`**: Download an ISO/template/image from an https URL into a storage, SHA256 required
 - **`add_storage`** / **`update_storage`**: Add an nfs/dir/pbs storage; change content types, enable/disable, node list
-- **`delete_storage_content`**: Delete an ISO, template, backup, snippet or import file (VM/CT disks refused)
+- **`delete_storage_content`**: Delete an ISO, template, backup, snippet or import file (VM/CT disks refused); `unprotect=true` clears a backup's protected flag first
 - **`backup_now`**: On-demand vzdump of one VM/CT to a backup storage
 - **`clone_vm`**: Full or linked clone of a VM or template
 - **`delete_instance`**: Permanently delete a VM or container (disabled by default, requires double confirmation)

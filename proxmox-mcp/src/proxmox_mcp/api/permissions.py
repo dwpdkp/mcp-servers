@@ -35,6 +35,7 @@ PERMISSION_MAP = {
     ("POST", "/nodes/.*/storage/.*/download-url$"): "Sys.Audit, Sys.Modify, Datastore.AllocateTemplate",
     ("POST", "/storage$"): "Datastore.Allocate",
     ("PUT", "/storage/[^/]+$"): "Datastore.Allocate",
+    ("PUT", "/nodes/.*/storage/.*/content/.*$"): "Datastore.Allocate (change backup protection/notes)",
     ("DELETE", "/nodes/.*/storage/.*/content/.*$"): "Datastore.Allocate (or Datastore.AllocateSpace on own backups)",
     ("POST", "/nodes/.*/vzdump$"): "VM.Backup, Datastore.AllocateSpace",
     ("POST", "/nodes/.*/qemu/.*/clone$"): "VM.Clone, VM.Allocate, Datastore.AllocateSpace",
