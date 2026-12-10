@@ -174,7 +174,11 @@ async def execute_vm_command(
 
     The command is split shell-style into an argv list and run directly, with
     no shell: pipes, redirects and globs are not interpreted. For those, pass
-    e.g. "bash -c 'cmd1 | cmd2'" explicitly. Restricted tool: needs
+    e.g. "bash -c 'cmd1 | cmd2'" explicitly. RHEL-family guests (Rocky, Alma,
+    RHEL) ship qemu-guest-agent with guest-exec blocked in /etc/sysconfig/qemu-ga,
+    so this fails there with "Command guest-exec has been disabled"; that is a
+    guest hardening default, leave it. Ubuntu, Debian and Windows allow it.
+    Restricted tool: needs
     confirmed=true. Requires VM.Monitor (PVE 8) or VM.GuestAgent.Unrestricted
     (PVE 9) on the token.
 
