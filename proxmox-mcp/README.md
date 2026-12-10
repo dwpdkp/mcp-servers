@@ -30,6 +30,11 @@ An MCP (Model Context Protocol) server for managing Proxmox VE infrastructure th
 
 ### Protection
 - **`create_snapshot`** / **`rollback_snapshot`** / **`delete_snapshot`** / **`list_snapshots`**: Snapshot management
+- **`download_to_storage`**: Download an ISO/template/image from an https URL into a storage, SHA256 required
+- **`add_storage`** / **`update_storage`**: Add an nfs/dir/pbs storage; change content types, enable/disable, node list
+- **`delete_storage_content`**: Delete an ISO, template, backup, snippet or import file (VM/CT disks refused)
+- **`backup_now`**: On-demand vzdump of one VM/CT to a backup storage
+- **`clone_vm`**: Full or linked clone of a VM or template
 - **`delete_instance`**: Permanently delete a VM or container (disabled by default, requires double confirmation)
 - **`get_task_status`** / **`get_task_log`**: Monitor background operations
 - **`get_mcp_logs`**: Server-side log inspection
@@ -158,7 +163,8 @@ proxmox-mcp/
 │   └── tools/
 │       ├── __init__.py       # safety_checked decorator, shared helpers
 │       ├── discovery.py      # 10 tools: nodes, VMs, containers, storage, config, logs
-│       ├── lifecycle.py      # 4 tools: power, create LXC/VM, delete
+│       ├── lifecycle.py      # power, create LXC/VM, update config, delete, reboot node, clone_vm
+│       ├── storage.py        # 5 tools: download_to_storage, add/update_storage, delete_storage_content, backup_now
 │       ├── snapshots.py      # 3 tools: list, create, rollback
 │       ├── cloudinit.py      # 1 tool: cloud-init configuration
 │       ├── exec.py           # 1 tool: execute commands in containers

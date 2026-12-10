@@ -389,3 +389,18 @@ Returns a list of log lines from the background task execution.
 
 ### Validation Logic
 - **Success:** Returns the last N lines of the `proxmox-mcp.log` file.
+
+## Storage, backup and clone tools (added 2026-12-10)
+
+All are restricted tier (need `confirmed=true`). Tests: `tests/test_storage_tools.py`.
+
+| Tool | Endpoint | Response model | Guards |
+|------|----------|----------------|--------|
+| `download_to_storage` | `POST /nodes/{node}/storage/{storage}/download-url` | `ProxmoxTaskResponse` (UPID) | https only; filename without paths; SHA256 required, sent as `checksum` + `checksum-algorithm=sha256`; `verify-certificates=1` |
+| `add_storage` | `POST /storage` | `ProxmoxStorageConfigResponse` (`data` config fragment or null) | types nfs, dir, pbs only; required and allowed fields checked per type; content list validated; `password` redacted in logs |
+| `update_storage` | `PUT /storage/{storage}` | `ProxmoxStorageConfigResponse` | content, disable (sent as 1/0), nodes; refuses an empty change |
+| `delete_storage_content` | `DELETE /nodes/{node}/storage/{storage}/content/{volume}` (volume URL-encoded) | `ProxmoxOptionalTaskResponse` (UPID or null) | volume must be on the named storage; only iso, vztmpl, backup, snippets, import; VM/CT disks refused (use `delete_instance`); no `..` |
+| `backup_now` | `POST /nodes/{node}/vzdump` | `ProxmoxTaskResponse` | mode snapshot/suspend/stop; compress optional (leave unset for PBS); notes sent as `notes-template` |
+| `clone_vm` | `POST /nodes/{node}/qemu/{vmid}/clone` | `ProxmoxTaskResponse` | newid sanitized and must differ; `full` sent as 1/0; `target_storage` only for full clones |
+
+Privileges (hints in `api/permissions.py`): download-url needs Sys.Audit, Sys.Modify and Datastore.AllocateTemplate; storage add/update need Datastore.Allocate; vzdump needs VM.Backup and Datastore.AllocateSpace; clone needs VM.Clone, VM.Allocate and Datastore.AllocateSpace.

@@ -73,6 +73,18 @@ class ProxmoxTaskResponse(BaseModel):
     data: str = Field(..., description="The UPID (Unique Process ID) of the task")
 
 
+class ProxmoxOptionalTaskResponse(BaseModel):
+    """Endpoints that return a UPID when the work is async, or null when done
+    synchronously (e.g. DELETE .../storage/{storage}/content/{volume})."""
+    data: Optional[str] = Field(None, description="UPID if async, else null")
+
+
+class ProxmoxStorageConfigResponse(BaseModel):
+    """POST /storage and PUT /storage/{storage} return the stored config
+    (storage id, type, config fragment) or null, depending on PVE version."""
+    data: Optional[Any] = Field(None, description="Storage config fragment or null")
+
+
 class ProxmoxUpdateConfigResponse(BaseModel):
     """PUT .../config returns null on a synchronous change, or a UPID when the
     change (e.g. a disk resize) requires an async task."""
