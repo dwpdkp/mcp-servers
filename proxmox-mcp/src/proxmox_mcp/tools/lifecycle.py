@@ -6,6 +6,7 @@ from typing import Literal, Optional
 
 from mcp.server.fastmcp.exceptions import ToolError
 
+from proxmox_mcp.core.sanitization import sanitize_identifier, sanitize_vmid
 from proxmox_mcp.server import mcp
 from proxmox_mcp.tools import safety_checked, get_client
 from proxmox_mcp.models import (
@@ -187,4 +188,43 @@ async def reboot_node(node: str, confirm_node: str, confirmed: bool = False) -> 
     return await get_client().fetch_and_validate(
         f"/nodes/{node}/status", ProxmoxUpdateConfigResponse,
         method="POST", params={"command": "reboot"},
+    )
+
+
+@mcp.tool()
+@safety_checked
+async def clone_vm(
+    node: str,
+    vmid: int,
+    newid: int,
+    name: str,
+    full: bool = True,
+    target_storage: Optional[str] = None,
+    target_node: Optional[str] = None,
+    confirmed: bool = False,
+) -> dict:
+    """Clone a VM or VM template to a new VMID (like `qm clone`). Returns the task UPID.
+
+    Args:
+        node: Node the source VM is on
+        vmid: Source VM or template ID
+        newid: VMID for the clone (must be free)
+        name: Name for the clone
+        full: true = full copy (default); false = linked clone (templates only)
+        target_storage: Storage for a full clone's disks (default: same as source)
+        target_node: Node to create the clone on (shared storage, or a template)
+    """
+    newid = sanitize_vmid(newid)
+    if newid == vmid:
+        raise ValueError("newid must differ from the source vmid")
+    sanitize_identifier(name)
+    params: dict = {"newid": newid, "name": name, "full": 1 if full else 0}
+    if target_storage is not None:
+        if not full:
+            raise ValueError("target_storage only applies to full clones")
+        params["storage"] = sanitize_identifier(target_storage)
+    if target_node is not None:
+        params["target"] = sanitize_identifier(target_node)
+    return await get_client().fetch_and_validate(
+        f"/nodes/{node}/qemu/{vmid}/clone", ProxmoxTaskResponse, method="POST", params=params,
     )

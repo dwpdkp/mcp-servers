@@ -26,6 +26,7 @@ import proxmox_mcp.tools.snapshots  # noqa: E402, F401
 import proxmox_mcp.tools.cloudinit  # noqa: E402, F401
 import proxmox_mcp.tools.exec  # noqa: E402, F401
 import proxmox_mcp.tools.metrics  # noqa: E402, F401
+import proxmox_mcp.tools.storage  # noqa: E402, F401
 
 
 def main():

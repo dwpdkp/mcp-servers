@@ -26,10 +26,16 @@ An MCP (Model Context Protocol) server for managing Proxmox VE infrastructure th
 - **`reboot_node`**: Reboot a host node (requires `confirmed=true` and `confirm_node`; refuses if the cluster isn't quorate or a peer is offline; token needs `Sys.PowerMgmt`)
 - **`create_lxc`** / **`create_vm`**: Provision new infrastructure
 - **`execute_lxc_command`**: Run shell commands inside containers
+- **`execute_vm_command`**: Run a command inside a VM through the QEMU guest agent (works with the VM's network down)
 - **`set_vm_cloudinit`**: Configure cloud-init (user, SSH keys, network)
 
 ### Protection
 - **`create_snapshot`** / **`rollback_snapshot`** / **`delete_snapshot`** / **`list_snapshots`**: Snapshot management
+- **`download_to_storage`**: Download an ISO/template/image from an https URL into a storage, SHA256 required
+- **`add_storage`** / **`update_storage`**: Add an nfs/dir/pbs storage; change content types, enable/disable, node list
+- **`delete_storage_content`**: Delete an ISO, template, backup, snippet or import file (VM/CT disks refused); `unprotect=true` clears a backup's protected flag first
+- **`backup_now`**: On-demand vzdump of one VM/CT to a backup storage
+- **`clone_vm`**: Full or linked clone of a VM or template
 - **`delete_instance`**: Permanently delete a VM or container (disabled by default, requires double confirmation)
 - **`get_task_status`** / **`get_task_log`**: Monitor background operations
 - **`get_mcp_logs`**: Server-side log inspection
@@ -122,7 +128,7 @@ All tools are classified into safety tiers:
 | Tier | Behavior | Examples |
 |---|---|---|
 | **Safe** | Executes without confirmation | `list_nodes`, `list_vms`, `get_instance_config` |
-| **Restricted** | Requires explicit user confirmation (`confirmed=true`) | `power_control`, `create_lxc`, `create_vm`, `execute_lxc_command` |
+| **Restricted** | Requires explicit user confirmation (`confirmed=true`) | `power_control`, `create_lxc`, `create_vm`, `execute_lxc_command`, `execute_vm_command` |
 | **Critical** | Blocked unless `PROXMOX_ALLOW_DANGER=true` + confirmation | `delete_instance` |
 
 ### Contract Validation
@@ -158,7 +164,8 @@ proxmox-mcp/
 │   └── tools/
 │       ├── __init__.py       # safety_checked decorator, shared helpers
 │       ├── discovery.py      # 10 tools: nodes, VMs, containers, storage, config, logs
-│       ├── lifecycle.py      # 4 tools: power, create LXC/VM, delete
+│       ├── lifecycle.py      # power, create LXC/VM, update config, delete, reboot node, clone_vm
+│       ├── storage.py        # 5 tools: download_to_storage, add/update_storage, delete_storage_content, backup_now
 │       ├── snapshots.py      # 3 tools: list, create, rollback
 │       ├── cloudinit.py      # 1 tool: cloud-init configuration
 │       ├── exec.py           # 1 tool: execute commands in containers

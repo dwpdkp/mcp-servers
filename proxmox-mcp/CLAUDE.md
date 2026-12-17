@@ -12,7 +12,7 @@ Python-based MCP server for managing Proxmox VE infrastructure.
 - **Safety**: `src/proxmox_mcp/core/safety.py` (`check_safety` with 3 tiers)
 - **Sanitization**: `src/proxmox_mcp/core/sanitization.py` (`sanitize_identifier`, `sanitize_vmid`)
 - **Logging**: `src/proxmox_mcp/core/logger.py` (rotating file log with sensitive data redaction)
-- **Tool modules**: `src/proxmox_mcp/tools/` (discovery, lifecycle, snapshots, cloudinit, exec, metrics)
+- **Tool modules**: `src/proxmox_mcp/tools/` (discovery, lifecycle incl. clone_vm, snapshots, cloudinit, exec (LXC via SSH, VM via guest agent API), metrics, storage: download/add/update/delete content and backup_now)
 - **API registry**: `docs/api_manifest.md`
 
 ## Development
