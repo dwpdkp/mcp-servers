@@ -53,6 +53,7 @@ Mutating tools require an explicit `confirm=true` argument. Omitting it (or pass
 | Tool | Description |
 |---|---|
 | `run_job` | Start a Bacula backup job immediately by exact job name, optional level/client override; requires `confirm=true` |
+| `restore_files` | Restore named files or folders from one backup job to `/tmp/bacula-restores/job<jobid>` on the same Linux client; requires `confirm=true`. Destination, client and `replace=never` are fixed, so originals are never overwritten |
 | `cancel_job` | Cancel a running or queued job by job ID; requires `confirm=true`; verify the job is actually a zombie with `list_running_jobs` first |
 | `reload_director` | Reload the Director config (`reload`); requires `confirm=true`. Running jobs keep their old config; a bad config is rejected and the old one stays. Validate first with `bacula-dir -t` on the host |
 
@@ -77,9 +78,13 @@ Mutating tools require an explicit `confirm=true` argument. Omitting it (or pass
 
 ### Confirmation gates
 
-`run_job`, `cancel_job`, `reload_director`, `purge_volume`, `delete_volumes`, and `prune_all` require an explicit `confirm: bool = True` argument. Calling one without `confirm=true` raises a `ValueError` describing the action and asking the caller to get explicit user approval first. No command is sent to bconsole in that case.
+`run_job`, `restore_files`, `cancel_job`, `reload_director`, `purge_volume`, `delete_volumes`, and `prune_all` require an explicit `confirm: bool = True` argument. Calling one without `confirm=true` raises a `ValueError` describing the action and asking the caller to get explicit user approval first. No command is sent to bconsole in that case.
 
 `prune_client` is deliberately **not** confirm-gated: it only removes catalog records that have already exceeded their retention period, never active job data or physical files.
+
+### Restore guards
+
+`restore_files` checks that the job is a finished backup of the named client, then runs the selection once and answers `no` at the final prompt. The real restore starts only if every path was found and the prompt showed the scratch folder, the right client and `Replace: Never`. Paths must be absolute, with no wildcards, quotes, backslashes or `..`. Restored files keep their permissions and stay in the scratch folder until removed by hand.
 
 ### `console()` verb allowlist
 
@@ -107,3 +112,4 @@ MIT
 | 2026-07-14 | Doug Pearson | Initial creation: documents confirm-gate security hardening (run_job, cancel_job, purge_volume, prune_all), the console() read-only verb allowlist, and the bconsole stdin command-injection fix |
 | 2026-11-17 | Doug Pearson | Added confirm-gated `reload_director` tool |
 | 2026-12-08 | Doug Pearson | Added delete_volumes (confirm-gated) for the BACKUPBOX DataVol1 rebuild |
+| 2026-12-22 | Doug Pearson | Added confirm-gated `restore_files`, limited to a scratch folder on the job's own client |

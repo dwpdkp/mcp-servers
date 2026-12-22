@@ -350,6 +350,128 @@ def run_job(
     return stdout.strip()
 
 
+# Restores only ever go under this folder on the job's own client. Excluded from
+# every Linux FileSet, so restored copies are not backed up again.
+RESTORE_BASE = "/tmp/bacula-restores"
+RESTORE_JOB = "RestoreFiles"
+_RESTORE_MAX_PATHS = 50
+
+
+def _check_restore_path(path: str) -> str:
+    """Accept only a plain absolute Linux path: no wildcards, quoting or '..'."""
+    _reject_injection(path, "path")
+    clean = path.rstrip("/")
+    if (
+        not clean.startswith("/")
+        or re.search(r'[\x00-\x1f"\\*?\[\]]', clean)
+        or any(part in ("", ".", "..") for part in clean.split("/")[1:])
+    ):
+        raise ValueError(
+            f"Invalid path {path!r}: must be an absolute path below / with no "
+            "wildcards, quotes, backslashes, '.' or '..'"
+        )
+    return clean
+
+
+def _restore_commands(jobid: int, client: str, paths: list[str], run: bool) -> list[str]:
+    """bconsole commands that select paths from one job. Declines at the end unless run."""
+    cmd = (
+        f'restore jobid={jobid} client="{client}" restoreclient="{client}" '
+        f'restorejob="{RESTORE_JOB}" where="{RESTORE_BASE}/job{jobid}" replace=never'
+    )
+    commands = [cmd + (" yes" if run else "")]
+    for path in paths:
+        folder, name = path.rsplit("/", 1)
+        commands += [f'cd "{folder or "/"}"', f'mark "{name}"']
+    commands.append("done")
+    if not run:
+        commands.append("no")
+    return commands
+
+
+def _check_restore_preview(output: str, jobid: int, client: str, paths: list[str]) -> int:
+    """Verify a declined restore selected every path and targets the scratch folder.
+
+    Returns the number of files selected; raises ValueError on any mismatch.
+    """
+    tail = output[-1500:]
+    cwds = [c.rstrip("/") for c in re.findall(r"cwd is: (.*?)\s*$", output, re.M)]
+    # The first cwd is the root the file tree opens in.
+    if cwds[-len(paths):] != [p.rsplit("/", 1)[0] for p in paths] or "Invalid path" in output:
+        raise ValueError(f"Restore not started: a folder is not in job {jobid}.\n{tail}")
+    marked = re.findall(r"^.*?(No|[\d,]+) (?:files?|director(?:y|ies)).*marked\.", output, re.M)
+    if len(marked) != len(paths) or any(m in ("No", "0") for m in marked):
+        raise ValueError(f"Restore not started: a path is not in job {jobid}.\n{tail}")
+    fields = dict(re.findall(r"^(JobName|Where|Replace|Restore Client):\s+(.*?)\s*$", output, re.M))
+    expected = {
+        "JobName": RESTORE_JOB,
+        "Where": f"{RESTORE_BASE}/job{jobid}",
+        "Replace": "Never",
+        "Restore Client": client,
+    }
+    if {k: v.lower() for k, v in fields.items()} != {k: v.lower() for k, v in expected.items()}:
+        raise ValueError(f"Restore not started: unexpected parameters {fields}.\n{tail}")
+    selected = re.search(r"([\d,]+) files? selected to be restored", output)
+    if not selected:
+        raise ValueError(f"Restore not started: no files selected.\n{tail}")
+    return int(selected.group(1).replace(",", ""))
+
+
+@mcp.tool()
+def restore_files(jobid: int, client: str, paths: list[str], confirm: bool = False) -> dict:
+    """Restore files from one backup job to a scratch folder on the same client.
+
+    Files always go under /tmp/bacula-restores/job<jobid>, with their full
+    original path below it. The destination, the client and replace=never are
+    fixed, so originals are never overwritten. Linux clients only. The selection
+    is first run and declined to check it; the restore starts only if every path
+    was found. Follow the returned job ID to its end, then compare the files.
+    Restored files keep their permissions and stay there until removed.
+
+    Args:
+        jobid: Backup job to restore from. Uses this job alone, so an Incremental
+            holds only the files that changed that day.
+        client: Client name exactly as in the job (e.g. "SRA-IO-01")
+        paths: Absolute files or folders (a folder includes everything below it),
+            at most 50, no wildcards. Get names from `list files jobid=<id>`.
+        confirm: Must be true to restore. Ask the user for permission first.
+    """
+    _require_confirm(confirm, f"restore_files(jobid={jobid}, client={client!r})")
+    if jobid <= 0:
+        raise ValueError("Invalid jobid: must be positive")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", client):
+        raise ValueError("Invalid client: letters, digits, dot, dash and underscore only")
+    if not 1 <= len(paths) <= _RESTORE_MAX_PATHS:
+        raise ValueError(f"Invalid paths: give 1 to {_RESTORE_MAX_PATHS}")
+    paths = [_check_restore_path(p) for p in paths]
+
+    # The restore prompt never shows which client the backup came from.
+    stdout, stderr = _run([f"llist jobid={jobid}"])
+    job = dict(re.findall(r"^\s*(ClientName|Client|Type|JobStatus):\s*(\S+)\s*$", stdout, re.M | re.I))
+    owner = job.get("ClientName") or job.get("Client")
+    if owner != client or job.get("Type") != "B" or job.get("JobStatus") not in ("T", "W"):
+        raise ValueError(
+            f"Restore not started: job {jobid} is not a finished backup of {client} "
+            f"(found {job or stderr[:200]})"
+        )
+
+    stdout, stderr = _run(_restore_commands(jobid, client, paths, run=False), timeout=120)
+    if not stdout:
+        raise ValueError(f"Restore not started: {stderr[:200]}")
+    count = _check_restore_preview(stdout, jobid, client, paths)
+
+    stdout, stderr = _run(_restore_commands(jobid, client, paths, run=True), timeout=120)
+    queued = re.search(r"Job queued\. JobId=(\d+)", stdout)
+    if not queued:
+        raise ValueError(f"No restore job ID returned; check status_director. {stdout[-800:]} {stderr[:200]}")
+    return {
+        "restore_jobid": int(queued.group(1)),
+        "files_selected": count,
+        "client": client,
+        "where": f"{RESTORE_BASE}/job{jobid}",
+    }
+
+
 @mcp.tool()
 def reload_director(confirm: bool = False) -> str:
     """Reload the Bacula Director configuration (bconsole `reload`).
@@ -667,7 +789,7 @@ def console(command: str) -> str:
         raise ValueError(
             f"SECURITY: console() only allows read-only verbs {sorted(_CONSOLE_ALLOWED_VERBS)}. "
             f"'{verb}' is not permitted here. If this is a mutating action, use its "
-            "dedicated tool (run_job, reload_director, purge_volume, prune_client, prune_all, cancel_job), "
+            "dedicated tool (run_job, restore_files, reload_director, purge_volume, prune_client, prune_all, cancel_job), "
             "which requires explicit confirmation."
         )
     stdout, stderr = _run([command], timeout=60)
