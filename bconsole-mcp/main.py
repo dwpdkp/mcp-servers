@@ -350,39 +350,57 @@ def run_job(
     return stdout.strip()
 
 
-# Restores only ever go under this folder on the job's own client. Excluded from
-# every Linux FileSet, so restored copies are not backed up again.
+# Restores only ever go under these folders on the job's own client. Every FileSet
+# excludes /tmp or C:/Windows/Temp, so restored copies are not backed up again.
 RESTORE_BASE = "/tmp/bacula-restores"
+RESTORE_BASE_WINDOWS = "C:/Windows/Temp/bacula-restores"
 RESTORE_JOB = "RestoreFiles"
 _RESTORE_MAX_PATHS = 50
 
 
 def _check_restore_path(path: str) -> str:
-    """Accept only a plain absolute Linux path: no wildcards, quoting or '..'."""
+    """Accept only a plain absolute path, /... or C:/...: no wildcards, quoting or '..'."""
     _reject_injection(path, "path")
     clean = path.rstrip("/")
     if (
-        not clean.startswith("/")
+        not re.match(r"(?:[A-Za-z]:)?/", clean)
         or re.search(r'[\x00-\x1f"\\*?\[\]]', clean)
         or any(part in ("", ".", "..") for part in clean.split("/")[1:])
     ):
         raise ValueError(
-            f"Invalid path {path!r}: must be an absolute path below / with no "
-            "wildcards, quotes, backslashes, '.' or '..'"
+            f"Invalid path {path!r}: must be an absolute path below / or a "
+            "drive such as C:/ (forward slashes), with no wildcards, quotes, "
+            "backslashes, '.' or '..'"
         )
     return clean
+
+
+def _is_windows_path(path: str) -> bool:
+    return path[1:2] == ":"
+
+
+def _restore_where(jobid: int, paths: list[str]) -> str:
+    """Scratch folder for a job, by the style of its (already checked) paths."""
+    base = RESTORE_BASE_WINDOWS if _is_windows_path(paths[0]) else RESTORE_BASE
+    return f"{base}/job{jobid}"
+
+
+def _restore_folder(path: str) -> str:
+    """Parent folder as bconsole's file tree names it: / and C:/ keep their slash."""
+    folder = path.rsplit("/", 1)[0]
+    return folder + "/" if folder == "" or folder.endswith(":") else folder
 
 
 def _restore_commands(jobid: int, client: str, paths: list[str], run: bool) -> list[str]:
     """bconsole commands that select paths from one job. Declines at the end unless run."""
     cmd = (
         f'restore jobid={jobid} client="{client}" restoreclient="{client}" '
-        f'restorejob="{RESTORE_JOB}" where="{RESTORE_BASE}/job{jobid}" replace=never'
+        f'restorejob="{RESTORE_JOB}" where="{_restore_where(jobid, paths)}" replace=never'
     )
     commands = [cmd + (" yes" if run else "")]
     for path in paths:
-        folder, name = path.rsplit("/", 1)
-        commands += [f'cd "{folder or "/"}"', f'mark "{name}"']
+        name = path.rsplit("/", 1)[1]
+        commands += [f'cd "{_restore_folder(path)}"', f'mark "{name}"']
     commands.append("done")
     if not run:
         commands.append("no")
@@ -405,7 +423,7 @@ def _check_restore_preview(output: str, jobid: int, client: str, paths: list[str
     fields = dict(re.findall(r"^(JobName|Where|Replace|Restore Client):\s+(.*?)\s*$", output, re.M))
     expected = {
         "JobName": RESTORE_JOB,
-        "Where": f"{RESTORE_BASE}/job{jobid}",
+        "Where": _restore_where(jobid, paths),
         "Replace": "Never",
         "Restore Client": client,
     }
@@ -421,9 +439,10 @@ def _check_restore_preview(output: str, jobid: int, client: str, paths: list[str
 def restore_files(jobid: int, client: str, paths: list[str], confirm: bool = False) -> dict:
     """Restore files from one backup job to a scratch folder on the same client.
 
-    Files always go under /tmp/bacula-restores/job<jobid>, with their full
-    original path below it. The destination, the client and replace=never are
-    fixed, so originals are never overwritten. Linux clients only. The selection
+    Files always go under /tmp/bacula-restores/job<jobid> on Linux and
+    C:/Windows/Temp/bacula-restores/job<jobid> on Windows, with their full
+    original path below it (C:/x becomes .../C/x). The destination, the client
+    and replace=never are fixed, so originals are never overwritten. The selection
     is first run and declined to check it; the restore starts only if every path
     was found. Follow the returned job ID to its end, then compare the files.
     Restored files keep their permissions and stay there until removed.
@@ -433,7 +452,8 @@ def restore_files(jobid: int, client: str, paths: list[str], confirm: bool = Fal
             holds only the files that changed that day.
         client: Client name exactly as in the job (e.g. "SRA-IO-01")
         paths: Absolute files or folders (a folder includes everything below it),
-            at most 50, no wildcards. Get names from `list files jobid=<id>`.
+            at most 50, no wildcards. Windows paths are written C:/Folder/file,
+            with the same upper and lower case as the catalog. Get names from `list files jobid=<id>`.
         confirm: Must be true to restore. Ask the user for permission first.
     """
     _require_confirm(confirm, f"restore_files(jobid={jobid}, client={client!r})")
@@ -444,6 +464,8 @@ def restore_files(jobid: int, client: str, paths: list[str], confirm: bool = Fal
     if not 1 <= len(paths) <= _RESTORE_MAX_PATHS:
         raise ValueError(f"Invalid paths: give 1 to {_RESTORE_MAX_PATHS}")
     paths = [_check_restore_path(p) for p in paths]
+    if len({_is_windows_path(p) for p in paths}) > 1:
+        raise ValueError("Invalid paths: do not mix Linux and Windows paths")
 
     # The restore prompt never shows which client the backup came from.
     stdout, stderr = _run([f"llist jobid={jobid}"])
@@ -468,7 +490,7 @@ def restore_files(jobid: int, client: str, paths: list[str], confirm: bool = Fal
         "restore_jobid": int(queued.group(1)),
         "files_selected": count,
         "client": client,
-        "where": f"{RESTORE_BASE}/job{jobid}",
+        "where": _restore_where(jobid, paths),
     }
 
 
