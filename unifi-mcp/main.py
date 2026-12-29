@@ -1394,7 +1394,7 @@ def _ssh_exec_sync(command: str, timeout: int) -> dict[str, Any]:
         raise ValueError(
             "UNIFI_SSH_PASSWORD is not set. Add UNIFI_SSH_HOST/UNIFI_SSH_USER/"
             "UNIFI_SSH_PASSWORD to this server's env in .mcp.json (see the "
-            "unifi-gateway-ssh-console entry in enigma for credentials)."
+            "unifi-gateway-ssh-console entry in signet for credentials)."
         )
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
